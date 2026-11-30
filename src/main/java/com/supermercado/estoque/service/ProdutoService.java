@@ -1,4 +1,3 @@
-
 package com.supermercado.estoque.service;
 
 import com.supermercado.estoque.dto.ProdutoRequestDTO;
@@ -8,6 +7,7 @@ import com.supermercado.estoque.exception.RegraDeNegocioException;
 import com.supermercado.estoque.model.Categoria;
 import com.supermercado.estoque.model.Produto;
 import com.supermercado.estoque.repository.CategoriaRepository;
+import com.supermercado.estoque.repository.MovimentacaoRepository;
 import com.supermercado.estoque.repository.ProdutoRepository;
 
 import org.springframework.stereotype.Service;
@@ -24,7 +24,8 @@ import java.util.List;
  * - Listar produtos.
  * - Consultar produtos por ID.
  * - Atualizar produtos.
- * - Excluir produtos.
+ * - Excluir produtos (bloqueado quando o produto já possui movimentações,
+ *   para preservar o histórico de estoque).
  * - Buscar produtos pelo nome.
  * - Validar categoria e código de barras.
  *
@@ -36,11 +37,14 @@ public class ProdutoService {
 
     private final ProdutoRepository produtoRepository;
     private final CategoriaRepository categoriaRepository;
+    private final MovimentacaoRepository movimentacaoRepository;
 
     public ProdutoService(ProdutoRepository produtoRepository,
-                          CategoriaRepository categoriaRepository) {
+                          CategoriaRepository categoriaRepository,
+                          MovimentacaoRepository movimentacaoRepository) {
         this.produtoRepository = produtoRepository;
         this.categoriaRepository = categoriaRepository;
+        this.movimentacaoRepository = movimentacaoRepository;
     }
 
     /**
@@ -125,11 +129,26 @@ public class ProdutoService {
 
     /**
      * Exclui um produto pelo ID.
+     *
+     * <p>Um produto que já possui movimentações não pode ser excluído: o histórico
+     * de entradas e saídas precisa ser preservado (e o banco impediria a exclusão
+     * pela chave estrangeira). Nesse caso a API responde 409 com uma mensagem clara.</p>
      */
     @Transactional
     public void excluir(Long id) {
 
         Produto produto = buscarEntidadePorId(id);
+
+        long movimentacoes = movimentacaoRepository.countByProdutoId(id);
+
+        if (movimentacoes > 0) {
+            throw new RegraDeNegocioException(
+                    "Não é possível excluir o produto '" + produto.getNome()
+                            + "' porque ele possui " + movimentacoes
+                            + " movimentação(ões) registrada(s). "
+                            + "O histórico de estoque precisa ser preservado."
+            );
+        }
 
         produtoRepository.delete(produto);
     }
