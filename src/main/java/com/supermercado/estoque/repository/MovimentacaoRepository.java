@@ -12,6 +12,9 @@ import java.util.List;
 @Repository
 public interface MovimentacaoRepository extends JpaRepository<Movimentacao, Long> {
 
+    /** Quantidade de movimentações registradas para um produto (bloqueia a exclusão do produto). */
+    long countByProdutoId(Long produtoId);
+
     @Query("""
             SELECT m FROM Movimentacao m
             JOIN FETCH m.produto p
